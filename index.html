@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warenbestandskontrolle</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a2e; }
+
+  header {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+    color: white; padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  header h1 { font-size: 1.2rem; font-weight: 600; letter-spacing: 0.5px; }
+  #statusDot { width: 10px; height: 10px; border-radius: 50%; background: #aaa; display: inline-block; margin-right: 6px; }
+  #statusText { font-size: 0.8rem; color: #ccc; }
+
+  nav {
+    background: #16213e; display: flex; gap: 2px; padding: 0 24px;
+    border-bottom: 3px solid #0f3460;
+  }
+  nav button {
+    background: none; border: none; color: #8892b0;
+    padding: 12px 18px; cursor: pointer; font-size: 0.88rem;
+    border-bottom: 3px solid transparent; margin-bottom: -3px;
+    transition: all 0.2s;
+  }
+  nav button:hover { color: #e0e0e0; }
+  nav button.active { color: #64ffda; border-bottom-color: #64ffda; font-weight: 600; }
+
+  .page { display: none; padding: 24px; max-width: 1400px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  .card {
+    background: white; border-radius: 10px; padding: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07); margin-bottom: 20px;
+  }
+  .card h2 { font-size: 1rem; font-weight: 600; color: #1a1a2e; margin-bottom: 16px;
+    padding-bottom: 10px; border-bottom: 2px solid #f0f2f5; }
+
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .form-group { display: flex; flex-direction: column; gap: 5px; }
+  .form-group label { font-size: 0.78rem; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: 0.4px; }
+  .form-group input, .form-group select {
+    padding: 9px 12px; border: 1.5px solid #ddd; border-radius: 6px;
+    font-size: 0.9rem; transition: border-color 0.2s;
+  }
+  .form-group input:focus, .form-group select:focus {
+    outline: none; border-color: #0f3460;
+  }
+
+  .btn {
+    padding: 10px 22px; border: none; border-radius: 6px;
+    cursor: pointer; font-size: 0.9rem; font-weight: 600;
+    transition: all 0.2s;
+  }
+  .btn-primary { background: #0f3460; color: white; }
+  .btn-primary:hover { background: #1a4a7a; }
+  .btn-success { background: #2ecc71; color: white; }
+  .btn-success:hover { background: #27ae60; }
+  .btn-danger { background: #e74c3c; color: white; }
+  .btn-danger:hover { background: #c0392b; }
+  .btn-sm { padding: 5px 12px; font-size: 0.8rem; }
+
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+  .toolbar input, .toolbar select {
+    padding: 8px 12px; border: 1.5px solid #ddd; border-radius: 6px;
+    font-size: 0.88rem; min-width: 180px;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
+  th {
+    background: #1a1a2e; color: #64ffda; padding: 10px 12px;
+    text-align: left; font-size: 0.78rem; text-transform: uppercase;
+    letter-spacing: 0.5px; position: sticky; top: 0;
+  }
+  td { padding: 9px 12px; border-bottom: 1px solid #f0f2f5; vertical-align: middle; }
+  tr:hover td { background: #f8f9ff; }
+  .table-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid #e8e8e8; }
+
+  .badge {
+    display: inline-block; padding: 3px 9px; border-radius: 20px;
+    font-size: 0.75rem; font-weight: 600;
+  }
+  .badge-ok { background: #d4edda; color: #155724; }
+  .badge-low { background: #fff3cd; color: #856404; }
+  .badge-empty { background: #f8d7da; color: #721c24; }
+  .badge-in { background: #d4edda; color: #155724; }
+  .badge-out { background: #f8d7da; color: #721c24; }
+
+  .alert { padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 0.9rem; }
+  .alert-danger { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+  .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+
+  .modal-overlay {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: white; border-radius: 12px; padding: 24px;
+    max-width: 700px; width: 90%; max-height: 85vh; overflow-y: auto;
+  }
+  .modal h3 { margin-bottom: 16px; color: #1a1a2e; }
+  .modal-close { float: right; cursor: pointer; font-size: 1.3rem; color: #999; }
+
+  .stats-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .stat-box {
+    background: white; border-radius: 10px; padding: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07); text-align: center;
+  }
+  .stat-box .val { font-size: 1.8rem; font-weight: 700; color: #0f3460; }
+  .stat-box .lbl { font-size: 0.78rem; color: #888; margin-top: 4px; }
+
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.88rem; }
+  .info-grid .lbl { color: #888; }
+  .info-grid .val { font-weight: 600; }
+
+  #msgBox { position: fixed; bottom: 24px; right: 24px; z-index: 9999; }
+  .toast {
+    background: #1a1a2e; color: white; padding: 12px 20px; border-radius: 8px;
+    margin-top: 8px; font-size: 0.88rem; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    animation: slideIn 0.3s ease;
+  }
+  .toast.ok { border-left: 4px solid #2ecc71; }
+  .toast.err { border-left: 4px solid #e74c3c; }
+  @keyframes slideIn { from { opacity:0; transform: translateX(30px); } to { opacity:1; transform: translateX(0); } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📦 Warenbestandskontrolle</h1>
+  <div>
+    <span id="statusDot"></span>
+    <span id="statusText">Verbinde...</span>
+  </div>
+</header>
+
+<nav>
+  <button class="active" onclick="showPage('bestand')">📋 Bestand</button>
+  <button onclick="showPage('eingang')">📥 Wareneingang</button>
+  <button onclick="showPage('ausgang')">📤 Warenausgang</button>
+  <button onclick="showPage('protokoll')">📜 Protokoll</button>
+</nav>
+
+<!-- BESTAND -->
+<div id="page-bestand" class="page active">
+  <div class="stats-row">
+    <div class="stat-box"><div class="val" id="statGesamt">0</div><div class="lbl">Artikel gesamt</div></div>
+    <div class="stat-box"><div class="val" id="statStueck">0</div><div class="lbl">Stück gesamt</div></div>
+    <div class="stat-box"><div class="val" id="statWert">0 €</div><div class="lbl">Gesamtwert</div></div>
+    <div class="stat-box"><div class="val" id="statNiedrig">0</div><div class="lbl">Niedrig/Leer</div></div>
+  </div>
+  <div class="card">
+    <h2>Lagerbestand</h2>
+    <div class="toolbar">
+      <input id="searchBestand" placeholder="🔍 Suche..." oninput="renderBestand()">
+      <select id="filterHersteller" onchange="renderBestand()"><option value="">Alle Hersteller</option></select>
+      <select id="filterKommission" onchange="renderBestand()"><option value="">Alle Kommissionen</option></select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Stellplatz</th>
+            <th>Hersteller</th>
+            <th>Artikel</th>
+            <th>Stückzahl</th>
+            <th>EK/Stück</th>
+            <th>Warenwert</th>
+            <th>Eingangsdatum</th>
+            <th>Rechnungs-Nr.</th>
+            <th>Kommission</th>
+            <th>Status</th>
+            <th>Aktion</th>
+          </tr>
+        </thead>
+        <tbody id="bestandBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- WARENEINGANG -->
+<div id="page-eingang" class="page">
+  <div class="card">
+    <h2>📥 Wareneingang buchen</h2>
+    <div id="eingangAlert"></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Stellplatz-Nr. *</label><input id="e_stellplatz" placeholder="z.B. A-01"></div>
+      <div class="form-group"><label>Hersteller *</label><input id="e_hersteller" placeholder="z.B. Bosch"></div>
+      <div class="form-group"><label>Artikelname *</label><input id="e_artikel" placeholder="z.B. Bohrmaschine"></div>
+      <div class="form-group"><label>Stückzahl *</label><input id="e_menge" type="number" min="1" placeholder="10"></div>
+      <div class="form-group"><label>EK/Stück (€) *</label><input id="e_preis" type="number" min="0" step="0.01" placeholder="29.99"></div>
+      <div class="form-group"><label>Eingangsdatum *</label><input id="e_datum" type="date"></div>
+      <div class="form-group"><label>Rechnungsnummer *</label><input id="e_rechnung" placeholder="RE-2024-001"></div>
+      <div class="form-group"><label>Kommission</label><input id="e_kommission" placeholder="z.B. Projekt A"></div>
+      <div class="form-group"><label>Mindestbestand</label><input id="e_mindest" type="number" min="0" placeholder="5"></div>
+    </div>
+    <br>
+    <button class="btn btn-success" onclick="buchEingang()">✅ Eingang buchen</button>
+  </div>
+</div>
+
+<!-- WARENAUSGANG -->
+<div id="page-ausgang" class="page">
+  <div class="card">
+    <h2>📤 Warenausgang / Ausbuchung</h2>
+    <div id="ausgangAlert"></div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Artikel *</label>
+        <select id="a_artikel" onchange="updateAusgangInfo()">
+          <option value="">-- Artikel wählen --</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Aktueller Bestand</label><input id="a_bestand" readonly style="background:#f8f9ff"></div>
+      <div class="form-group"><label>Hersteller</label><input id="a_hersteller" readonly style="background:#f8f9ff"></div>
+      <div class="form-group"><label>EK/Stück</label><input id="a_preis" readonly style="background:#f8f9ff"></div>
+      <div class="form-group"><label>Ausbuchungsmenge *</label><input id="a_menge" type="number" min="1" placeholder="1"></div>
+      <div class="form-group"><label>Ausgangsdatum *</label><input id="a_datum" type="date"></div>
+      <div class="form-group"><label>Kommissionsname (Empfänger) *</label><input id="a_kommission" placeholder="z.B. Baustelle Nord"></div>
+      <div class="form-group"><label>Referenz / Auftrag</label><input id="a_referenz" placeholder="z.B. AU-2024-005"></div>
+    </div>
+    <br>
+    <button class="btn btn-danger" onclick="buchAusgang()">📤 Ausgang buchen</button>
+  </div>
+</div>
+
+<!-- PROTOKOLL -->
+<div id="page-protokoll" class="page">
+  <div class="card">
+    <h2>📜 Bewegungsprotokoll</h2>
+    <div class="toolbar">
+      <input id="searchProt" placeholder="🔍 Suche..." oninput="renderProtokoll()">
+      <select id="filterTyp" onchange="renderProtokoll()">
+        <option value="">Alle Typen</option>
+        <option value="Eingang">Eingang</option>
+        <option value="Ausgang">Ausgang</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Typ</th>
+            <th>Stellplatz</th>
+            <th>Hersteller</th>
+            <th>Artikel</th>
+            <th>Menge</th>
+            <th>EK/Stück</th>
+            <th>Rechnungs-Nr.</th>
+            <th>Kommission</th>
+            <th>Referenz</th>
+          </tr>
+        </thead>
+        <tbody id="protokollBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal">
+    <span class="modal-close" onclick="closeModal()">✕</span>
+    <h3 id="modalTitle">Artikeldetail</h3>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<div id="msgBox"></div>
+
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, set, push, onValue, remove, update }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCGWSn7VFJ8XurjLUSKSNDC5SdoAHAUGMw",
+    authDomain: "lagerbestand-8bfef.firebaseapp.com",
+    databaseURL: "https://lagerbestand-8bfef-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "lagerbestand-8bfef",
+    storageBucket: "lagerbestand-8bfef.firebasestorage.app",
+    messagingSenderId: "129347059436",
+    appId: "1:129347059436:web:df7bc892aca69dd341afc9"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  // State
+  let artikel = {};
+  let protokoll = {};
+
+  // Connection status
+  import { ref as dbRef } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  const connRef = ref(db, '.info/connected');
+  onValue(connRef, snap => {
+    const online = snap.val();
+    document.getElementById('statusDot').style.background = online ? '#64ffda' : '#e74c3c';
+    document.getElementById('statusText').textContent = online ? 'Verbunden' : 'Offline';
+  });
+
+  // Listen to articles
+  onValue(ref(db, 'artikel'), snap => {
+    artikel = snap.val() || {};
+    renderBestand();
+    updateAusgangDropdown();
+    updateStats();
+  });
+
+  // Listen to protocol
+  onValue(ref(db, 'protokoll'), snap => {
+    protokoll = snap.val() || {};
+    renderProtokoll();
+  });
+
+  // ---- NAVIGATION ----
+  window.showPage = function(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('page-' + id).classList.add('active');
+    event.target.classList.add('active');
+    if (id === 'ausgang') updateAusgangDropdown();
+  }
+
+  // ---- STATS ----
+  function updateStats() {
+    const arr = Object.values(artikel);
+    document.getElementById('statGesamt').textContent = arr.length;
+    document.getElementById('statStueck').textContent = arr.reduce((s, a) => s + (a.menge || 0), 0);
+    document.getElementById('statWert').textContent =
+      arr.reduce((s, a) => s + (a.menge || 0) * (a.preis || 0), 0).toFixed(2) + ' €';
+    document.getElementById('statNiedrig').textContent =
+      arr.filter(a => a.menge <= (a.mindest || 0)).length;
+  }
+
+  // ---- BESTAND ----
+  window.renderBestand = function() {
+    const search = document.getElementById('searchBestand').value.toLowerCase();
+    const fH = document.getElementById('filterHersteller').value;
+    const fK = document.getElementById('filterKommission').value;
+
+    // Update filters
+    const hersteller = [...new Set(Object.values(artikel).map(a => a.hersteller).filter(Boolean))];
+    const kommissionen = [...new Set(Object.values(artikel).map(a => a.kommission).filter(Boolean))];
+    updateSelect('filterHersteller', hersteller, fH);
+    updateSelect('filterKommission', kommissionen, fK);
+
+    const arr = Object.entries(artikel).filter(([id, a]) => {
+      const txt = `${a.stellplatz} ${a.hersteller} ${a.artikel} ${a.kommission} ${a.rechnung}`.toLowerCase();
+      return txt.includes(search)
+        && (!fH || a.hersteller === fH)
+        && (!fK || a.kommission === fK);
+    });
+
+    const body = document.getElementById('bestandBody');
+    if (!arr.length) {
+      body.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#aaa;padding:30px">Keine Artikel gefunden</td></tr>';
+      return;
+    }
+
+    body.innerHTML = arr.map(([id, a]) => {
+      const wert = ((a.menge || 0) * (a.preis || 0)).toFixed(2);
+      const status = a.menge <= 0 ? 'Leer' : a.menge <= (a.mindest || 0) ? 'Niedrig' : 'OK';
+      const cls = status === 'OK' ? 'ok' : status === 'Niedrig' ? 'low' : 'empty';
+      return `<tr>
+        <td><strong>${a.stellplatz || ''}</strong></td>
+        <td>${a.hersteller || ''}</td>
+        <td>${a.artikel || ''}</td>
+        <td><strong>${a.menge || 0}</strong></td>
+        <td>${(a.preis || 0).toFixed(2)} €</td>
+        <td>${wert} €</td>
+        <td>${a.datum || ''}</td>
+        <td>${a.rechnung || ''}</td>
+        <td>${a.kommission || ''}</td>
+        <td><span class="badge badge-${cls}">${status}</span></td>
+        <td>
+          <button class="btn btn-sm btn-primary" onclick="showDetail('${id}')">Detail</button>
+          <button class="btn btn-sm btn-danger" style="margin-top:3px" onclick="loeschArtikel('${id}','${(a.artikel||'').replace(/'/g,"\\'")}')">Löschen</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  function updateSelect(id, opts, current) {
+    const sel = document.getElementById(id);
+    const prev = current || sel.value;
+    const first = sel.options[0].text;
+    sel.innerHTML = `<option value="">${first}</option>` +
+      opts.map(o => `<option value="${o}" ${o === prev ? 'selected' : ''}>${o}</option>`).join('');
+  }
+
+  // ---- WARENEINGANG ----
+  window.buchEingang = async function() {
+    const stellplatz = document.getElementById('e_stellplatz').value.trim();
+    const hersteller = document.getElementById('e_hersteller').value.trim();
+    const artikelName = document.getElementById('e_artikel').value.trim();
+    const menge = parseInt(document.getElementById('e_menge').value);
+    const preis = parseFloat(document.getElementById('e_preis').value);
+    const datum = document.getElementById('e_datum').value;
+    const rechnung = document.getElementById('e_rechnung').value.trim();
+    const kommission = document.getElementById('e_kommission').value.trim();
+    const mindest = parseInt(document.getElementById('e_mindest').value) || 0;
+
+    const alertBox = document.getElementById('eingangAlert');
+
+    if (!stellplatz || !hersteller || !artikelName || !menge || !preis || !datum || !rechnung) {
+      alertBox.innerHTML = '<div class="alert alert-danger">⚠️ Bitte alle Pflichtfelder ausfüllen!</div>';
+      return;
+    }
+    alertBox.innerHTML = '';
+
+    // Check existing
+    const existing = Object.entries(artikel).find(([id, a]) =>
+      a.stellplatz === stellplatz && a.artikel === artikelName && a.rechnung === rechnung
+    );
+
+    if (existing) {
+      const [id, a] = existing;
+      await update(ref(db, 'artikel/' + id), { menge: (a.menge || 0) + menge });
+    } else {
+      await push(ref(db, 'artikel'), {
+        stellplatz, hersteller, artikel: artikelName, menge, preis, datum, rechnung, kommission, mindest
+      });
+    }
+
+    await push(ref(db, 'protokoll'), {
+      typ: 'Eingang', datum, stellplatz, hersteller,
+      artikel: artikelName, menge, preis, rechnung, kommission, referenz: ''
+    });
+
+    // Clear
+    ['e_stellplatz','e_hersteller','e_artikel','e_menge','e_preis','e_rechnung','e_kommission','e_mindest'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    document.getElementById('e_datum').value = '';
+
+    showToast('✅ Wareneingang gebucht!', 'ok');
+  }
+
+  // ---- WARENAUSGANG ----
+  function updateAusgangDropdown() {
+    const sel = document.getElementById('a_artikel');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">-- Artikel wählen --</option>' +
+      Object.entries(artikel)
+        .filter(([id, a]) => (a.menge || 0) > 0)
+        .map(([id, a]) => `<option value="${id}">${a.stellplatz} | ${a.hersteller} | ${a.artikel} (${a.menge} Stk)</option>`)
+        .join('');
+    if (prev) sel.value = prev;
+  }
+
+  window.updateAusgangInfo = function() {
+    const id = document.getElementById('a_artikel').value;
+    const a = artikel[id];
+    document.getElementById('a_bestand').value = a ? a.menge + ' Stk' : '';
+    document.getElementById('a_hersteller').value = a ? (a.hersteller || '') : '';
+    document.getElementById('a_preis').value = a ? (a.preis || 0).toFixed(2) + ' €' : '';
+  }
+
+  window.buchAusgang = async function() {
+    const id = document.getElementById('a_artikel').value;
+    const menge = parseInt(document.getElementById('a_menge').value);
+    const datum = document.getElementById('a_datum').value;
+    const kommission = document.getElementById('a_kommission').value.trim();
+    const referenz = document.getElementById('a_referenz').value.trim();
+    const alertBox = document.getElementById('ausgangAlert');
+
+    if (!id || !menge || !datum || !kommission) {
+      alertBox.innerHTML = '<div class="alert alert-danger">⚠️ Bitte Artikel, Menge, Datum und Kommissionsname ausfüllen!</div>';
+      return;
+    }
+
+    const a = artikel[id];
+    if (menge > a.menge) {
+      alertBox.innerHTML = `<div class="alert alert-danger">⚠️ Menge (${menge}) überschreitet Bestand (${a.menge})!</div>`;
+      return;
+    }
+    alertBox.innerHTML = '';
+
+    await update(ref(db, 'artikel/' + id), { menge: a.menge - menge });
+
+    await push(ref(db, 'protokoll'), {
+      typ: 'Ausgang', datum, stellplatz: a.stellplatz, hersteller: a.hersteller || '',
+      artikel: a.artikel, menge, preis: a.preis || 0,
+      rechnung: a.rechnung || '', kommission, referenz
+    });
+
+    ['a_artikel','a_bestand','a_hersteller','a_preis','a_menge','a_datum','a_kommission','a_referenz'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+
+    showToast('📤 Warenausgang gebucht!', 'ok');
+  }
+
+  // ---- PROTOKOLL ----
+  window.renderProtokoll = function() {
+    const search = document.getElementById('searchProt').value.toLowerCase();
+    const typ = document.getElementById('filterTyp').value;
+    const arr = Object.values(protokoll)
+      .filter(p => {
+        const txt = `${p.artikel} ${p.hersteller} ${p.stellplatz} ${p.kommission} ${p.rechnung}`.toLowerCase();
+        return txt.includes(search) && (!typ || p.typ === typ);
+      })
+      .sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
+
+    const body = document.getElementById('protokollBody');
+    if (!arr.length) {
+      body.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#aaa;padding:30px">Keine Einträge</td></tr>';
+      return;
+    }
+    body.innerHTML = arr.map(p => `<tr>
+      <td>${p.datum || ''}</td>
+      <td><span class="badge badge-${p.typ === 'Eingang' ? 'in' : 'out'}">${p.typ}</span></td>
+      <td>${p.stellplatz || ''}</td>
+      <td>${p.hersteller || ''}</td>
+      <td>${p.artikel || ''}</td>
+      <td>${p.menge || 0}</td>
+      <td>${(p.preis || 0).toFixed(2)} €</td>
+      <td>${p.rechnung || ''}</td>
+      <td>${p.kommission || ''}</td>
+      <td>${p.referenz || ''}</td>
+    </tr>`).join('');
+  }
+
+  // ---- DETAIL ----
+  window.showDetail = function(id) {
+    const a = artikel[id];
+    if (!a) return;
+    document.getElementById('modalTitle').textContent = `${a.hersteller || ''} – ${a.artikel || ''}`;
+    const prot = Object.values(protokoll)
+      .filter(p => p.artikel === a.artikel && p.stellplatz === a.stellplatz)
+      .sort((x, y) => (y.datum || '').localeCompare(x.datum || ''));
+    document.getElementById('modalContent').innerHTML = `
+      <div class="info-grid" style="margin-bottom:16px">
+        <span class="lbl">Stellplatz:</span><span class="val">${a.stellplatz}</span>
+        <span class="lbl">Hersteller:</span><span class="val">${a.hersteller || '-'}</span>
+        <span class="lbl">Stückzahl:</span><span class="val">${a.menge}</span>
+        <span class="lbl">EK/Stück:</span><span class="val">${(a.preis||0).toFixed(2)} €</span>
+        <span class="lbl">Warenwert:</span><span class="val">${((a.menge||0)*(a.preis||0)).toFixed(2)} €</span>
+        <span class="lbl">Kommission:</span><span class="val">${a.kommission || '-'}</span>
+        <span class="lbl">Rechnungs-Nr.:</span><span class="val">${a.rechnung || '-'}</span>
+        <span class="lbl">Eingangsdatum:</span><span class="val">${a.datum || '-'}</span>
+      </div>
+      <h4 style="margin-bottom:8px;color:#555">Bewegungshistorie</h4>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Datum</th><th>Typ</th><th>Menge</th><th>Kommission</th><th>Referenz</th></tr></thead>
+        <tbody>${prot.length ? prot.map(p => `<tr>
+          <td>${p.datum}</td>
+          <td><span class="badge badge-${p.typ==='Eingang'?'in':'out'}">${p.typ}</span></td>
+          <td>${p.menge}</td><td>${p.kommission||''}</td><td>${p.referenz||''}</td>
+        </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;color:#aaa">Keine Einträge</td></tr>'}</tbody>
+      </table></div>`;
+    document.getElementById('detailModal').classList.add('open');
+  }
+
+  window.closeModal = function() {
+    document.getElementById('detailModal').classList.remove('open');
+  }
+
+  // ---- LÖSCHEN ----
+  window.loeschArtikel = async function(id, name) {
+    if (!confirm(`Artikel "${name}" wirklich löschen?`)) return;
+    await remove(ref(db, 'artikel/' + id));
+    showToast('🗑️ Artikel gelöscht', 'ok');
+  }
+
+  // ---- TOAST ----
+  window.showToast = function(msg, type) {
+    const box = document.getElementById('msgBox');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = msg;
+    box.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+
+  // Set today's date defaults
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('e_datum').value = today;
+  document.getElementById('a_datum').value = today;
+</script>
+</body>
+</html>
